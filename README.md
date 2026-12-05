@@ -5,15 +5,17 @@ keywords** and the **missing skills**, and ranks several resumes against one job
 Python, scikit-learn, sentence-transformers, spaCy, pandas and Streamlit.
 
 The repo includes a reproducible evaluation that compares a **TF-IDF + cosine similarity**
-baseline with **all-MiniLM-L6-v2** sentence embeddings using top-k accuracy and F1 on a held-out
-test set, plus an analysis of misclassified categories.
+baseline with **all-MiniLM-L6-v2** sentence embeddings using top-k accuracy and F1 under repeated
+stratified cross-validation, plus an analysis of misclassified categories.
+**Finding:** the TF-IDF baseline beat zero-shot MiniLM (86.5% vs 72.1% top-1 accuracy).
 
 ## Quick start
 
 ```bash
-python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-python -m spacy download en_core_web_sm
+python -m venv .venv
+source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt    # includes the spaCy en_core_web_sm model
+pip install -e .
 
 streamlit run app.py                                     # the app
 python -m pytest                                         # tests
@@ -41,8 +43,9 @@ Use those numbers: after deduplication only 166 of the 962 rows are unique, so a
 split tests on 34 resumes (1–2 per category) and its metrics move by several points with the seed.
 3 folds because the smallest category (PMO) keeps only 3 unique resumes.
 
-Outputs in `results/`: `comparison.csv`, `metrics.json`, per-category scores, the most confused
-category pairs, every misclassified resume, and a confusion-matrix PNG per method.
+Outputs in `results/`: `cv_summary.csv` and `cv_folds.csv` (cross-validation), plus for the single
+split `comparison.csv`, `metrics.json`, per-category scores, the most confused category pairs, every
+misclassified resume, and a confusion-matrix PNG per method.
 
 ### Method
 
@@ -51,7 +54,7 @@ category pairs, every misclassified resume, and a confusion-matrix PNG per metho
 | Cleaning | Lowercase; strip URLs, emails, phone numbers, non-ASCII and punctuation (keeping `c++`, `c#`, `node.js`) |
 | Deduplication | Drop empty rows and duplicates on the cleaned text, **before** splitting, so the same resume can't sit in train and test |
 | Lemmatization | spaCy `en_core_web_sm`, stopwords removed; skill names are protected (`aws` stays `aws`, not `aw`). Used for TF-IDF only |
-| Split | One stratified 80/20 split (seed 42) shared by both methods |
+| Split | Repeated stratified 3-fold cross-validation, 5 repeats (15 folds, seed 42), identical folds for both methods; plus one stratified 80/20 split for per-category error analysis |
 | TF-IDF baseline | Unigrams + bigrams, sublinear TF, fitted on training resumes |
 | Embeddings | all-MiniLM-L6-v2. Resumes are longer than its 256-token limit, so each is split into overlapping 180-word windows, embedded, and mean-pooled |
 | Ranking | Each category's profile is the centroid of its training vectors; test resumes are ranked by cosine similarity to every profile |
@@ -64,7 +67,13 @@ Repeated stratified 3-fold × 5 on 166 unique resumes, 25 categories (`results/c
 | Model | Top-1 acc | Top-3 acc | Top-5 acc | Macro F1 |
 |---|---|---|---|---|
 | TF-IDF + cosine | 0.865 ± 0.048 | 0.947 ± 0.027 | 0.971 ± 0.021 | 0.830 ± 0.056 |
-| all-MiniLM-L6-v2 | | | | |
+| all-MiniLM-L6-v2 (zero-shot) | 0.721 ± 0.036 | 0.892 ± 0.047 | 0.936 ± 0.041 | 0.675 ± 0.056 |
+
+TF-IDF outperformed zero-shot MiniLM. Categories in this dataset are defined by distinctive
+keywords (e.g. "Solidity", "SAP", "payroll"), which TF-IDF weights directly, while MiniLM was not
+trained on resumes and averaging chunk embeddings blurs those signals. MiniLM's errors are mostly
+between related roles (Data Science vs Python Developer), which is why the gap narrows at top-3.
+Fine-tuning the embedding model on resume data is the natural next experiment.
 
 ## How the 0–100 score works
 
@@ -91,7 +100,7 @@ src/rjm/
   skills.py                spaCy skill extraction, skill-gap report
   models.py                TfidfEncoder, EmbeddingEncoder (MiniLM, chunked)
   scoring.py               0–100 score, keywords, ranking
-  evaluate.py              held-out evaluation CLI
+  evaluate.py              evaluation CLI (cross-validation + held-out split)
 notebooks/evaluation.ipynb evaluation walkthrough with plots
 scripts/
   make_sample_data.py      synthetic smoke-test data (not for reporting)
