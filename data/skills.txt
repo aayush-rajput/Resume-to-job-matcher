@@ -1,0 +1,205 @@
+# Skill vocabulary for spaCy PhraseMatcher.
+# One skill per line; aliases separated by "|". First name is canonical.
+# Matching is case-insensitive and token-based.
+
+# --- Programming languages
+Python
+Java
+JavaScript|js
+TypeScript
+C++|cpp
+C#|csharp
+Golang|Go language
+Rust
+Ruby
+PHP
+Scala
+Kotlin
+Swift
+R programming|R language|RStudio
+MATLAB
+SQL|T-SQL|PL/SQL
+Bash|shell scripting
+PowerShell
+VBA
+
+# --- Data / ML
+Machine Learning|ML
+Deep Learning
+NLP|Natural Language Processing
+Computer Vision
+Statistics|statistical analysis|statistical modeling
+Data Analysis|data analytics
+Data Visualization
+Data Mining
+Feature Engineering
+Predictive Modeling
+Time Series
+A/B Testing|AB testing|A/B test|A/B tests|split testing
+scikit-learn|sklearn
+TensorFlow
+Keras
+PyTorch
+Pandas
+NumPy
+SciPy
+Matplotlib
+Seaborn
+spaCy
+NLTK
+Hugging Face|transformers
+OpenCV
+XGBoost
+LLM|large language models
+Tableau
+Power BI|PowerBI
+Excel|MS Excel|Microsoft Excel
+Looker
+
+# --- Data engineering
+Spark|Apache Spark|PySpark
+Hadoop
+Hive
+Kafka|Apache Kafka
+Airflow|Apache Airflow
+ETL
+Data Warehousing|data warehouse
+Snowflake
+BigQuery
+Redshift
+Databricks
+dbt
+
+# --- Databases
+MySQL
+PostgreSQL|Postgres
+MongoDB
+Oracle
+SQL Server|MS SQL
+Redis
+Cassandra
+Elasticsearch
+DynamoDB
+SQLite
+
+# --- Web / backend
+HTML|HTML5
+CSS|CSS3
+React|React.js|ReactJS
+Angular|AngularJS
+Vue|Vue.js
+Node.js|NodeJS
+Express.js|ExpressJS
+Django
+Flask
+FastAPI
+Spring|Spring Boot
+Hibernate
+.NET|ASP.NET|dotnet
+jQuery
+Bootstrap
+REST|REST API|RESTful
+GraphQL
+Microservices
+Streamlit
+
+# --- Cloud / DevOps
+AWS|Amazon Web Services
+Azure|Microsoft Azure
+GCP|Google Cloud
+Docker
+Kubernetes|k8s
+Terraform
+Ansible
+Jenkins
+CI/CD|continuous integration
+Git|GitHub|GitLab
+Linux|Unix
+Nagios
+Puppet
+Maven
+Selenium
+JUnit
+Pytest
+Automation Testing|test automation
+Manual Testing
+JIRA
+Agile
+Scrum
+
+# --- Networking / security / hardware
+Networking|TCP/IP
+Network Security
+Cyber Security|cybersecurity|information security
+Firewall
+Penetration Testing
+Embedded Systems
+PLC
+SCADA
+AutoCAD
+SolidWorks
+CATIA
+MATLAB Simulink|Simulink
+
+# --- SAP / ERP / business
+SAP
+SAP HANA
+Salesforce
+CRM
+ERP
+Tally
+Business Analysis
+Requirements Gathering
+Project Management
+Stakeholder Management
+Risk Management
+Budgeting
+Financial Analysis
+Accounting
+Taxation
+Auditing
+Sales
+Marketing
+Digital Marketing
+SEO
+Social Media
+Recruitment|recruiting
+Talent Acquisition
+Payroll
+Employee Relations
+Onboarding
+Operations Management
+Supply Chain
+Procurement
+Inventory Management
+Logistics
+Customer Service
+Negotiation
+
+# --- Other domains
+Blockchain
+Ethereum
+Solidity
+Smart Contracts
+Hyperledger
+Fitness Training
+Nutrition
+Legal Research
+Contract Drafting
+Litigation
+Teaching
+Curriculum Development
+Lesson Planning
+Graphic Design
+Photoshop|Adobe Photoshop
+Illustrator|Adobe Illustrator
+UI/UX|UX|user experience
+Figma
+Civil Engineering
+Structural Design
+Electrical Engineering
+Mechanical Engineering
+Communication|communication skills
+Leadership
+Teamwork
+Problem Solving
