@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import html
 import io
 import sys
 from pathlib import Path
@@ -26,16 +27,52 @@ SAMPLE_RESUME = """Analyst with 3 years of experience in Python, pandas and SQL.
 Built churn prediction models with scikit-learn and presented results in Tableau dashboards.
 Ran A/B tests for pricing changes. B.Tech in Computer Science."""
 
+ACCENT, INK, MUTED = "#D9480F", "#0F1720", "#4B5563"
+
+st.markdown(f"""
+<style>
+.block-container {{max-width: 1180px; padding-top: 2.2rem;}}
+h1, h2, h3 {{letter-spacing: -0.02em; color: {INK};}}
+.hero {{margin-bottom: 1.2rem;}}
+.hero .eyebrow {{font: 500 12px monospace; letter-spacing: .08em; text-transform: uppercase; color: {MUTED};}}
+.hero h1 {{margin: .2rem 0 .3rem; font-size: 2.4rem; line-height: 1.05;}}
+.hero p {{margin: 0; color: #374151; max-width: 640px;}}
+.card {{background: #fff; border: 1px solid #D9DEE5; border-radius: 14px; padding: 22px 24px;}}
+.score {{display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap;}}
+.score .num {{font-size: 5rem; font-weight: 800; line-height: .9; letter-spacing: -0.03em;}}
+.score .of {{color: {MUTED}; padding-bottom: 8px;}}
+.pill {{display: inline-block; padding: 3px 12px; border-radius: 99px; font-weight: 600; font-size: 13px;}}
+.bar {{display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: 14px;}}
+.bar .lab {{width: 140px; color: #374151;}}
+.bar .trk {{flex: 1; height: 8px; background: #E5E8ED; border-radius: 99px; overflow: hidden;}}
+.bar .fil {{height: 100%; background: {INK};}}
+.bar .val {{width: 44px; text-align: right; font-family: monospace;}}
+.chips {{display: flex; flex-wrap: wrap; gap: 6px;}}
+.chip {{font: 13px monospace; padding: 4px 10px; border-radius: 6px;}}
+.chip.good {{background: #DDF3E8; color: #0B5C3A;}}
+.chip.bad {{background: #FBE4DC; color: #8A2A0A;}}
+.sec {{font-weight: 600; margin: 0 0 10px;}}
+.stButton > button[kind="primary"] {{padding: .6rem 1.6rem; font-weight: 600;}}
+</style>
+<div class="hero">
+  <div class="eyebrow">NLP ranking system</div>
+  <h1>Resume-to-Job Matcher</h1>
+  <p>Score resume–job fit on a 0–100 scale, see the keywords that match and the skills your resume is missing, or rank several resumes for one job.</p>
+</div>
+""", unsafe_allow_html=True)
+
 
 # --------------------------------------------------------------------------
 @st.cache_resource(show_spinner="Loading model…")
 def get_matcher(method: str) -> Matcher:
-    return Matcher(method=method)
+    m = Matcher(method=method)
+    if method == "minilm":
+        m.embedder.model  # load now so a failure surfaces here, not mid-scoring
+    return m
 
 
 def read_upload(f) -> str:
-    name = f.name.lower()
-    data = f.read()
+    name, data = f.name.lower(), f.read()
     if name.endswith(".pdf"):
         from pypdf import PdfReader
         return "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(data)).pages)
@@ -45,90 +82,109 @@ def read_upload(f) -> str:
     return data.decode("utf-8", errors="ignore")
 
 
-def score_color(s: int) -> str:
-    return "green" if s >= 70 else "orange" if s >= 45 else "red"
+def chips(items, kind: str) -> str:
+    if not items:
+        return f'<span style="color:{MUTED}">None</span>'
+    return '<div class="chips">' + "".join(
+        f'<span class="chip {kind}">{html.escape(str(s))}</span>' for s in items) + "</div>"
+
+
+def verdict(score: int):
+    if score >= 70:
+        return "Strong match", "#DDF3E8", "#0B5C3A", "#0F7B4F"
+    if score >= 45:
+        return "Partial match", "#FDF1D8", "#7A4B00", ACCENT
+    return "Weak match", "#FBE4DC", "#8A2A0A", ACCENT
+
+
+def bar(label: str, frac: float | None) -> str:
+    pct = 0 if frac is None else round(100 * frac)
+    val = "n/a" if frac is None else f"{pct}%"
+    return (f'<div class="bar"><span class="lab">{label}</span><span class="trk">'
+            f'<span class="fil" style="display:block;width:{pct}%"></span></span>'
+            f'<span class="val">{val}</span></div>')
 
 
 # --------------------------------------------------------------------------
-st.title("Resume-to-Job Matcher")
-st.caption("Scores resume–job description fit on a 0–100 scale, lists the top matching "
-           "keywords and the skills the resume is missing.")
-
 with st.sidebar:
     st.header("Settings")
     label = st.radio("Similarity model",
-                     ["Sentence embeddings (all-MiniLM-L6-v2)", "TF-IDF + cosine (baseline)"])
-    method = "minilm" if label.startswith("Sentence") else "tfidf"
-    st.markdown(
-        "**How the score works**  \n"
-        "60% semantic similarity (cosine, rescaled to 0–1) + 40% skill coverage "
-        "(share of the job's skills found in the resume, weighted by how often the job mentions them)."
-    )
+                     ["TF-IDF + cosine (baseline)", "Sentence embeddings (all-MiniLM-L6-v2)"],
+                     help="In our cross-validated evaluation TF-IDF scored higher (86.5% vs 72.1% top-1).")
+    method = "tfidf" if label.startswith("TF-IDF") else "minilm"
+    st.markdown("**How the score works**")
+    st.caption("100 × (0.6 × semantic similarity + 0.4 × skill coverage). Skill coverage is the "
+               "share of the job's skills found in the resume, weighted by how often the posting "
+               "repeats each one.")
+    st.caption("Scores are decision support, not a hiring verdict.")
 
 try:
     matcher = get_matcher(method)
-    if method == "minilm":
-        matcher.embedder.model  # force load so failures surface here
 except Exception as e:  # noqa: BLE001
-    st.warning(f"Couldn't load the embedding model ({e}). Falling back to TF-IDF.")
+    st.warning(f"Couldn't load the embedding model ({e}). Using TF-IDF instead.")
     method, matcher = "tfidf", get_matcher("tfidf")
 
 tab_one, tab_rank = st.tabs(["Match one resume", "Rank several resumes"])
 
 # ---- single match --------------------------------------------------------
 with tab_one:
-    c1, c2 = st.columns(2)
+    c1, c2 = st.columns(2, gap="large")
     with c1:
-        up = st.file_uploader("Resume (PDF, DOCX or TXT)", type=["pdf", "docx", "txt"], key="r_up")
-        resume = st.text_area("…or paste resume text", read_upload(up) if up else SAMPLE_RESUME,
-                              height=260, key="r_txt")
+        st.markdown("##### Resume")
+        up = st.file_uploader("Upload PDF, DOCX or TXT", type=["pdf", "docx", "txt"], key="r_up")
+        resume = st.text_area("Or paste the text", read_upload(up) if up else SAMPLE_RESUME,
+                              height=250, key="r_txt")
     with c2:
-        jd = st.text_area("Job description", SAMPLE_JD, height=330, key="jd_one")
+        st.markdown("##### Job description")
+        jd = st.text_area("Paste the full posting", SAMPLE_JD, height=360, key="jd_one")
 
-    if st.button("Score match", type="primary", disabled=not (resume.strip() and jd.strip())):
+    go = st.button("Score match", type="primary", disabled=not (resume.strip() and jd.strip()))
+    if go:
         with st.spinner("Scoring…"):
             rep = matcher.match(resume, jd)
+        name, bg, fg, color = verdict(rep.score)
 
-        m1, m2, m3 = st.columns(3)
-        m1.metric("Fit score", f"{rep.score} / 100")
-        m2.metric("Semantic similarity", f"{rep.semantic:.0%}", help=f"raw cosine {rep.raw_cosine:.3f}")
-        m3.metric("Skill coverage", "n/a" if rep.skill_coverage is None else f"{rep.skill_coverage:.0%}")
-        st.progress(rep.score / 100)
-        st.markdown(f"**Verdict:** :{score_color(rep.score)}["
-                    f"{'Strong' if rep.score >= 70 else 'Partial' if rep.score >= 45 else 'Weak'} match]")
+        left, right = st.columns([1, 1], gap="large")
+        with left:
+            st.markdown(
+                f'<div class="card"><div class="score"><span class="num" style="color:{color}">'
+                f'{rep.score}</span><span class="of">out of 100</span></div>'
+                f'<div style="margin:10px 0 4px"><span class="pill" style="background:{bg};color:{fg}">{name}</span></div>'
+                f'{bar("Semantic similarity", rep.semantic)}{bar("Skill coverage", rep.skill_coverage)}</div>',
+                unsafe_allow_html=True)
+        with right:
+            st.markdown(
+                f'<div class="card"><p class="sec">Missing from the resume ({len(rep.gap.missing)})</p>'
+                f'{chips(rep.gap.missing, "bad")}'
+                f'<p class="sec" style="margin-top:18px">Matched skills ({len(rep.gap.matched)})</p>'
+                f'{chips(rep.gap.matched, "good")}</div>', unsafe_allow_html=True)
 
-        k1, k2 = st.columns(2)
+        k1, k2 = st.columns(2, gap="large")
         with k1:
-            st.subheader("Missing skills")
-            if rep.gap.missing:
-                st.markdown(" ".join(f":red-background[{s}]" for s in rep.gap.missing))
-            else:
-                st.success("The resume covers every skill the job lists.")
-            st.subheader("Matched skills")
-            st.markdown(" ".join(f":green-background[{s}]" for s in rep.gap.matched) or "_none_")
-        with k2:
-            st.subheader("Top matching keywords")
+            st.markdown("##### Top matching keywords")
             if rep.top_keywords:
                 kw = pd.DataFrame(rep.top_keywords, columns=["keyword", "weight"])
-                st.bar_chart(kw.set_index("keyword"), horizontal=True)
+                st.bar_chart(kw.set_index("keyword"), horizontal=True, color=ACCENT)
             else:
                 st.info("No shared keywords.")
-
-        st.subheader("Skill-gap report")
-        rows = [{"skill": s, "mentions in JD": n, "in resume": s in rep.gap.matched,
-                 "mentions in resume": rep.gap.matched.get(s, 0)}
-                for s, n in sorted(rep.gap.jd_skills.items(), key=lambda x: -x[1])]
-        if rows:
-            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
-        if rep.gap.extra:
-            st.caption("Other skills on the resume: " + ", ".join(rep.gap.extra))
+        with k2:
+            st.markdown("##### Skill-gap report")
+            rows = [{"skill": s, "in job": n, "in resume": rep.gap.matched.get(s, 0)}
+                    for s, n in sorted(rep.gap.jd_skills.items(), key=lambda x: -x[1])]
+            if rows:
+                st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+            else:
+                st.info("No known skills found in the job description.")
+            if rep.gap.extra:
+                st.caption("Other skills on the resume: " + ", ".join(rep.gap.extra))
         st.download_button("Download report (JSON)", pd.Series(rep.to_dict()).to_json(indent=2),
                            "match_report.json", "application/json")
 
 # ---- ranking -------------------------------------------------------------
 with tab_rank:
-    jd_r = st.text_area("Job description", SAMPLE_JD, height=200, key="jd_rank")
-    files = st.file_uploader("Upload resumes", type=["pdf", "docx", "txt"],
+    st.markdown("##### Job description")
+    jd_r = st.text_area("Paste the posting to rank against", SAMPLE_JD, height=180, key="jd_rank")
+    files = st.file_uploader("Upload resumes (PDF, DOCX or TXT)", type=["pdf", "docx", "txt"],
                              accept_multiple_files=True, key="rank_up")
     if st.button("Rank resumes", type="primary", disabled=not (files and jd_r.strip())):
         resumes = {f.name: read_upload(f) for f in files}
